@@ -20,7 +20,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 const SETTINGS_SECTIONS = [
-  { id: "profile", label: "Profile", icon: User },
   { id: "account", label: "Account", icon: SettingsIcon },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "learning", label: "Learning Preferences", icon: BookOpen },
@@ -29,7 +28,7 @@ const SETTINGS_SECTIONS = [
 ];
 
 export default function SettingsPage() {
-  const [activeSection, setActiveSection] = useState("profile");
+  const [activeSection, setActiveSection] = useState("account");
   const { theme, setTheme } = useTheme();
   const [mounted, setMounted] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -74,87 +73,45 @@ export default function SettingsPage() {
     }, 800);
   };
 
+  const handleThemeChange = (e: React.MouseEvent, newTheme: string) => {
+    if (
+      !("startViewTransition" in document) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setTheme(newTheme);
+      return;
+    }
+
+    const x = e.clientX;
+    const y = e.clientY;
+    const endRadius = Math.hypot(
+      Math.max(x, innerWidth - x),
+      Math.max(y, innerHeight - y)
+    );
+
+    const transition = (document as any).startViewTransition(() => {
+      setTheme(newTheme);
+    });
+
+    transition.ready.then(() => {
+      document.documentElement.animate(
+        {
+          clipPath: [
+            `circle(0px at ${x}px ${y}px)`,
+            `circle(${endRadius}px at ${x}px ${y}px)`,
+          ],
+        },
+        {
+          duration: 400,
+          easing: "ease-in-out",
+          pseudoElement: "::view-transition-new(root)",
+        }
+      );
+    });
+  };
+
   const renderSection = () => {
     switch (activeSection) {
-      case "profile":
-        return (
-          <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
-            <Card className="bg-surface shadow-sm">
-              <CardHeader>
-                <CardTitle>Profile Picture</CardTitle>
-                <CardDescription>Update your avatar</CardDescription>
-              </CardHeader>
-              <CardContent className="flex items-center gap-6">
-                <Avatar className="w-24 h-24 border border-border">
-                  <AvatarFallback className="bg-primary/10 text-primary text-2xl">JD</AvatarFallback>
-                </Avatar>
-                <div className="space-y-3">
-                  <div className="flex gap-3">
-                    <Button variant="outline" size="sm" className="gap-2">
-                      <Camera className="w-4 h-4" /> Change Picture
-                    </Button>
-                    <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive hover:bg-destructive/10">
-                      Remove
-                    </Button>
-                  </div>
-                  <p className="text-xs text-muted-foreground">Recommended: Square JPG or PNG, max 2MB.</p>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="bg-surface shadow-sm">
-              <CardHeader>
-                <CardTitle>Personal Information</CardTitle>
-                <CardDescription>Update your personal details here.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <Label htmlFor="name">Full Name</Label>
-                    <Input id="name" value={profile.name} onChange={e => setProfile({...profile, name: e.target.value})} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="username">Username</Label>
-                    <Input id="username" value={profile.username} onChange={e => setProfile({...profile, username: e.target.value})} />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="bio">Bio</Label>
-                  <textarea 
-                    id="bio"
-                    rows={3} 
-                    className="w-full rounded-lg border border-input bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                    placeholder="Tell us a little about yourself"
-                    value={profile.bio}
-                    onChange={e => setProfile({...profile, bio: e.target.value})}
-                  />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                  <div className="space-y-2">
-                    <Label htmlFor="institution">Institution (Optional)</Label>
-                    <Input id="institution" value={profile.institution} onChange={e => setProfile({...profile, institution: e.target.value})} />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="fieldOfStudy">Field of Study (Optional)</Label>
-                    <Input id="fieldOfStudy" value={profile.fieldOfStudy} onChange={e => setProfile({...profile, fieldOfStudy: e.target.value})} />
-                  </div>
-                </div>
-              </CardContent>
-              <CardFooter className="border-t border-border/40 bg-surface-muted/30 pt-4 flex justify-between">
-                <span className="text-sm text-success flex items-center gap-2 opacity-0 transition-opacity" style={{ opacity: saveSuccess ? 1 : 0 }}>
-                  <CheckCircle2 className="w-4 h-4" /> Saved successfully
-                </span>
-                <div className="flex gap-3">
-                  <Button variant="ghost">Cancel</Button>
-                  <Button onClick={handleSave} disabled={isSaving} className="gap-2">
-                    <Save className="w-4 h-4" /> {isSaving ? "Saving..." : "Save Changes"}
-                  </Button>
-                </div>
-              </CardFooter>
-            </Card>
-          </div>
-        );
-      
       case "account":
         return (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-2 duration-300">
@@ -206,21 +163,21 @@ export default function SettingsPage() {
                 {mounted && (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <button 
-                      onClick={() => setTheme("light")}
+                      onClick={(e) => handleThemeChange(e, "light")}
                       className={`flex flex-col items-center gap-3 p-4 rounded-xl border-2 transition-all ${theme === "light" ? "border-primary bg-primary/5" : "border-border/40 bg-surface hover:border-primary/40"}`}
                     >
                       <div className="p-3 bg-background rounded-full shadow-sm border border-border/40"><Sun className="w-6 h-6 text-foreground" /></div>
                       <span className="font-medium text-sm">Light</span>
                     </button>
                     <button 
-                      onClick={() => setTheme("dark")}
+                      onClick={(e) => handleThemeChange(e, "dark")}
                       className={`flex flex-col items-center gap-3 p-4 rounded-xl border-2 transition-all ${theme === "dark" ? "border-primary bg-primary/5" : "border-border/40 bg-surface hover:border-primary/40"}`}
                     >
                       <div className="p-3 bg-slate-900 rounded-full shadow-sm border border-slate-800"><Moon className="w-6 h-6 text-slate-100" /></div>
                       <span className="font-medium text-sm">Dark</span>
                     </button>
                     <button 
-                      onClick={() => setTheme("system")}
+                      onClick={(e) => handleThemeChange(e, "system")}
                       className={`flex flex-col items-center gap-3 p-4 rounded-xl border-2 transition-all ${theme === "system" ? "border-primary bg-primary/5" : "border-border/40 bg-surface hover:border-primary/40"}`}
                     >
                       <div className="p-3 bg-muted rounded-full shadow-sm border border-border/40"><Monitor className="w-6 h-6 text-foreground" /></div>

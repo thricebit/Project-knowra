@@ -42,7 +42,7 @@ const MOCK_INSIGHT = {
 export default function DashboardPage() {
   return (
     <div className="pb-8">
-      
+
       {/* Welcome Section */}
       <div className="mb-8 md:mb-12">
         <h1 className="text-3xl font-bold tracking-tight mb-2">Welcome back, {MOCK_USER.name}</h1>
@@ -50,10 +50,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 lg:gap-12">
-        
+
         {/* LEFT COLUMN - Primary Actions & Content */}
         <div className="lg:col-span-2 space-y-10 md:space-y-12">
-          
+
           {/* Continue Learning */}
           <section>
             <div className="flex items-center justify-between mb-4">
@@ -128,23 +128,23 @@ export default function DashboardPage() {
 
         {/* RIGHT COLUMN - Meta & Overview */}
         <div className="space-y-8">
-          
+
           {/* Today's Review */}
-          <section className="rounded-2xl bg-primary text-primary-foreground p-6 shadow-sm relative overflow-hidden">
+          <section className="rounded-2xl bg-blue-400 text-white dark:bg-primary dark:text-primary-foreground p-6 shadow-sm relative overflow-hidden">
             <div className="absolute -right-4 -top-4 opacity-10 pointer-events-none">
-              <Brain className="w-32 h-32" />
+              <Brain className="w-32 h-32 text-white dark:text-primary-foreground" />
             </div>
             <div className="relative z-10">
-              <h2 className="text-lg font-medium mb-1 text-primary-foreground/90">Today&apos;s Review</h2>
+              <h2 className="text-lg font-medium mb-1 text-white/90 dark:text-primary-foreground/90">Today&apos;s Review</h2>
               <div className="flex items-baseline gap-2 mb-4">
                 <span className="text-5xl font-bold tracking-tight">{MOCK_REVIEW.dueCount}</span>
-                <span className="text-primary-foreground/80 text-sm font-medium">concepts due</span>
+                <span className="text-white/80 dark:text-primary-foreground/80 text-sm font-medium">concepts due</span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-primary-foreground/90 mb-6">
+              <div className="flex items-center gap-2 text-sm text-white/90 dark:text-primary-foreground/90 mb-6">
                 <Clock className="w-4 h-4" />
                 <span>~{MOCK_REVIEW.estimatedMinutes} minutes</span>
               </div>
-              <Button className="w-full bg-background text-foreground hover:bg-background/90 font-medium border-0">
+              <Button className="w-full bg-white text-blue-600 hover:bg-white/90 dark:bg-white dark:text-blue-600 dark:hover:bg-white/90 font-semibold border-0">
                 Start Session
               </Button>
             </div>
