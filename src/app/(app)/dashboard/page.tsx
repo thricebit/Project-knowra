@@ -144,7 +144,7 @@ export default function DashboardPage() {
                 <Clock className="w-4 h-4" />
                 <span>~{MOCK_REVIEW.estimatedMinutes} minutes</span>
               </div>
-              <Button className="w-full bg-white text-blue-600 hover:bg-white/90 dark:bg-white dark:text-blue-600 dark:hover:bg-white/90 font-semibold border-0">
+              <Button className="w-full bg-white text-primary hover:bg-white/90 dark:bg-white dark:text-primary dark:hover:bg-white/90 font-semibold border-0">
                 Start Session
               </Button>
             </div>
