@@ -9,7 +9,7 @@ import { BrainCircuit, BookOpen, Clock, Target } from "lucide-react";
 export function ProductPreview() {
   return (
     <section className="container mx-auto px-4 py-12 md:py-20">
-      <motion.div 
+      <motion.div
         initial={{ opacity: 0, y: 40 }}
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-100px" }}
@@ -17,10 +17,10 @@ export function ProductPreview() {
         className="relative mx-auto max-w-5xl"
       >
         <div className="absolute inset-0 -z-10 bg-gradient-to-b from-primary/5 to-transparent rounded-3xl blur-3xl" />
-        
+
         <div className="rounded-2xl border border-border/50 bg-surface/50 backdrop-blur-sm p-4 md:p-8 shadow-sm">
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            
+
             {/* Main Panel */}
             <div className="lg:col-span-2 space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -30,7 +30,7 @@ export function ProductPreview() {
                 </div>
                 <Badge variant="outline" className="w-fit bg-surface text-primary border-primary/20">In Progress</Badge>
               </div>
-              
+
               <Card className="bg-background shadow-none border-border/50">
                 <CardContent className="p-4 sm:p-6">
                   <div className="flex flex-col sm:flex-row items-start gap-4">
@@ -43,8 +43,12 @@ export function ProductPreview() {
                         Consistency, Availability, and Partition Tolerance. A distributed system can only guarantee two of the three simultaneously.
                       </p>
                       <div className="pt-2 flex flex-wrap gap-2">
-                        <Badge className="bg-success/10 text-success hover:bg-success/20 border-none shadow-none">Understood</Badge>
-                        <Badge variant="secondary" className="bg-surface-muted shadow-none">Need Review</Badge>
+                        <Badge className="bg-success/10 text-white hover:bg-success/20 border-none shadow-none">
+                          Understood
+                        </Badge>
+                        <Badge variant="secondary" className="bg-surface-muted text-white shadow-none">
+                          Need Review
+                        </Badge>
                       </div>
                     </div>
                   </div>
@@ -106,7 +110,7 @@ export function ProductPreview() {
                     </div>
                     <Progress value={85} className="h-1.5" />
                   </div>
-                  
+
                   <div className="pt-6 border-t border-border/50">
                     <div className="flex items-center gap-3">
                       <div className="w-8 h-8 rounded-full bg-surface-muted flex items-center justify-center shrink-0">

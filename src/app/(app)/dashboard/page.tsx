@@ -130,23 +130,36 @@ export default function DashboardPage() {
         <div className="space-y-8">
 
           {/* Today's Review */}
-          <section className="rounded-2xl bg-blue-400 text-white dark:bg-primary dark:text-primary-foreground p-6 shadow-sm relative overflow-hidden">
-            <div className="absolute -right-4 -top-4 opacity-10 pointer-events-none">
-              <Brain className="w-32 h-32 text-white dark:text-primary-foreground" />
+          <section className="relative overflow-hidden rounded-2xl bg-blue-400 p-6 text-white shadow-sm dark:bg-blue-500">
+            <div className="pointer-events-none absolute -right-4 -top-4 opacity-10">
+              <Brain className="h-32 w-32 text-white" />
             </div>
+
             <div className="relative z-10">
-              <h2 className="text-lg font-medium mb-1 text-white/90 dark:text-primary-foreground/90">Today&apos;s Review</h2>
-              <div className="flex items-baseline gap-2 mb-4">
-                <span className="text-5xl font-bold tracking-tight">{MOCK_REVIEW.dueCount}</span>
-                <span className="text-white/80 dark:text-primary-foreground/80 text-sm font-medium">concepts due</span>
+              <h2 className="mb-1 text-lg font-medium text-white/90">
+                Today&apos;s Review
+              </h2>
+
+              <div className="mb-4 flex items-baseline gap-2">
+                <span className="text-5xl font-bold tracking-tight">
+                  {MOCK_REVIEW.dueCount}
+                </span>
+                <span className="text-sm font-medium text-white/80">
+                  concepts due
+                </span>
               </div>
-              <div className="flex items-center gap-2 text-sm text-white/90 dark:text-primary-foreground/90 mb-6">
-                <Clock className="w-4 h-4" />
+
+              <div className="mb-6 flex items-center gap-2 text-sm text-white/90">
+                <Clock className="h-4 w-4" />
                 <span>~{MOCK_REVIEW.estimatedMinutes} minutes</span>
               </div>
-              <Button className="w-full bg-white text-white hover:bg-white/90 dark:bg-white dark:text-white dark:hover:bg-white/90 font-semibold border-0">
+
+              <button
+                type="button"
+                className="w-full rounded-md border border-white/30 bg-white/20 px-4 py-2 text-sm font-semibold text-white shadow-sm backdrop-blur-md transition-all duration-200 hover:bg-white/30 active:bg-white/40"
+              >
                 Start Session
-              </Button>
+              </button>
             </div>
           </section>
 
