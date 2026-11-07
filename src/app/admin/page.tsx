@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { 
-  Users, BookOpen, Layers, RotateCcw, 
+  Users, BookOpen, Layers, RotateCcw, BarChart3,
   ArrowUpRight, Plus, Activity, AlertCircle 
 } from "lucide-react";
 
@@ -122,6 +122,3 @@ export default function AdminDashboardPage() {
     </div>
   );
 }
-
-// Needed because I forgot to import BarChart3 in the component
-import { BarChart3 } from "lucide-react";

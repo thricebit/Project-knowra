@@ -1,5 +1,6 @@
 "use client";
 
+import { use } from "react";
 import { useState } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -112,8 +113,9 @@ function LessonRow({ lesson, index }: { lesson: Lesson, index: number }) {
   );
 }
 
-export default function SubjectOverviewPage({ params }: { params: { subjectId: string } }) {
-  const subject = SUBJECTS_DATA.find(s => s.id === params.subjectId);
+export default function SubjectOverviewPage({ params }: { params: Promise<{ subjectId: string }> }) {
+  const { subjectId } = use(params);
+  const subject = SUBJECTS_DATA.find(s => s.id === subjectId);
   
   if (!subject) {
     notFound();
