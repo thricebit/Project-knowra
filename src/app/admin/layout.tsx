@@ -21,8 +21,11 @@ export default async function AdminLayout({
 
   // Server-side authorization check (defense-in-depth)
   // Ensures the database role is strictly ADMIN
-  if (profile.role !== "ADMIN") {
+  if (profile.role === "USER") {
     redirect("/dashboard");
+  }
+  if (profile.role !== "ADMIN") {
+    redirect("/login?error=auth_verification_failed");
   }
 
   return <AdminShell user={profile}>{children}</AdminShell>;

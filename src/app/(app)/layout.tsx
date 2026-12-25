@@ -14,8 +14,11 @@ export default async function AppLayout({
   }
 
   // Strict role separation: Only verified USER accounts can access student-facing layout
-  if (profile.role !== "USER") {
+  if (profile.role === "ADMIN") {
     redirect("/admin");
+  }
+  if (profile.role !== "USER") {
+    redirect("/login?error=auth_verification_failed");
   }
 
   return <AppShell user={profile}>{children}</AppShell>;

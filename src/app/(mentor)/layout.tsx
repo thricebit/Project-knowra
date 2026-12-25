@@ -11,8 +11,11 @@ export default async function MentorLayout({ children }: { children: React.React
   }
 
   // Strict role separation: Only verified USER accounts can access student mentor layout
-  if (profile.role !== "USER") {
+  if (profile.role === "ADMIN") {
     redirect("/admin");
+  }
+  if (profile.role !== "USER") {
+    redirect("/login?error=auth_verification_failed");
   }
 
   return (
