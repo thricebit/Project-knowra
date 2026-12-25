@@ -1,15 +1,29 @@
 import { AdminShell } from "@/components/layout/admin/AdminShell";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { redirect } from "next/navigation";
 
 /**
  * AdminLayout — Server Component.
- * Interactive state (sidebar collapse, mobile menu) is delegated to
- * AdminShell, a Client Component island. This layout can be made async
- * in a future phase to perform server-side auth/role checks.
+ * Fetches the authenticated administrator's profile server-side,
+ * enforces ADMIN role authorization defense-in-depth, and passes
+ * verified user identity to the interactive AdminShell.
  */
-export default function AdminLayout({
+export default async function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <AdminShell>{children}</AdminShell>;
+  const profile = await getAuthenticatedProfile();
+
+  if (!profile) {
+    redirect("/login");
+  }
+
+  // Server-side authorization check (defense-in-depth)
+  // Ensures the database role is strictly ADMIN
+  if (profile.role !== "ADMIN") {
+    redirect("/dashboard");
+  }
+
+  return <AdminShell user={profile}>{children}</AdminShell>;
 }

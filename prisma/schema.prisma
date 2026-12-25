@@ -1,0 +1,440 @@
+// ==============================================================================
+// Knowra — Complete Prisma Schema (Prisma 6.19.3)
+// Connected to Supabase PostgreSQL:
+// - DATABASE_URL: Transaction pooler (Port 6543) with PgBouncer for runtime queries
+// - DIRECT_URL: Direct PostgreSQL connection (Port 5432) for migrations & schema operations
+// ==============================================================================
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// ==============================================================================
+// ENUMS
+// ==============================================================================
+
+enum Role {
+  USER
+  ADMIN
+
+  @@map("role")
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+
+  @@map("difficulty")
+}
+
+enum LessonStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+
+  @@map("lesson_status")
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+
+  @@map("message_role")
+}
+
+enum MessageFeedback {
+  HELPFUL
+  NOT_HELPFUL
+
+  @@map("message_feedback")
+}
+
+enum FlashcardRating {
+  AGAIN
+  HARD
+  GOOD
+  EASY
+
+  @@map("flashcard_rating")
+}
+
+// ==============================================================================
+// DOMAIN 1: IDENTITY, PROFILE & PREFERENCES
+// ==============================================================================
+
+model Profile {
+  id          String   @id @map("id") @db.Uuid // 1:1 match with Supabase auth.users.id
+  email       String   @unique @map("email")
+  displayName String   @map("display_name")
+  username    String   @unique @map("username") // Enforced unique; application normalizes to lowercase
+  bio         String?  @map("bio")
+  avatarUrl   String?  @map("avatar_url") // Stores relative object path in private Supabase Storage 'avatars' bucket
+  role        Role     @default(USER) @map("role")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  stats            UserStats?
+  preferences      UserPreferences?
+  enrollments      Enrollment[]
+  lessonProgress   LessonProgress[]
+  flashcardReviews FlashcardReview[]
+  conversations    Conversation[]
+  activities       UserActivity[]
+  achievements     UserAchievement[]
+  quizAttempts     QuizAttempt[]
+
+  @@map("profiles")
+}
+
+model UserStats {
+  id                String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId         String    @unique @map("profile_id") @db.Uuid
+  xp                Int       @default(0) @map("xp")
+  level             Int       @default(1) @map("level")
+  streak            Int       @default(0) @map("streak")
+  longestStreak     Int       @default(0) @map("longest_streak")
+  reviewSuccessRate Float     @default(0.0) @map("review_success_rate") // Percentage of flashcards rated GOOD or EASY on latest review
+  lastActiveAt      DateTime? @map("last_active_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("user_stats")
+}
+
+model UserPreferences {
+  id               String     @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId        String     @unique @map("profile_id") @db.Uuid
+  dailyGoalMinutes Int        @default(30) @map("daily_goal_minutes")
+  difficulty       Difficulty @default(MEDIUM) @map("difficulty")
+  learningStyles   String[]   @default([]) @map("learning_styles")
+  timezone         String     @default("UTC") @map("timezone")
+  studyReminders   Boolean    @default(true) @map("study_reminders")
+  reviewReminders  Boolean    @default(true) @map("review_reminders")
+  progressUpdates  Boolean    @default(true) @map("progress_updates")
+  achievements     Boolean    @default(true) @map("achievements")
+  announcements    Boolean    @default(false) @map("announcements")
+  updatedAt        DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@map("user_preferences")
+}
+
+// ==============================================================================
+// DOMAIN 2: CURRICULUM (GLOBAL PLATFORM CONTENT)
+// ==============================================================================
+
+model Subject {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  name        String   @unique @map("name")
+  description String   @map("description")
+  category    String   @map("category")
+  iconName    String   @map("icon_name")
+  order       Int      @default(0) @map("order")
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chapters      Chapter[]
+  enrollments   Enrollment[]
+  conversations Conversation[]
+
+  @@index([category], map: "idx_subjects_category")
+  @@index([order], map: "idx_subjects_order")
+  @@map("subjects")
+}
+
+model Chapter {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  subjectId   String   @map("subject_id") @db.Uuid
+  title       String   @map("title")
+  description String   @map("description")
+  order       Int      @default(0) @map("order")
+  isArchived  Boolean  @default(false) @map("is_archived")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  subject Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lessons Lesson[]
+
+  @@index([subjectId, order], map: "idx_chapters_subject_id_order")
+  @@index([subjectId, isArchived], map: "idx_chapters_subject_id_is_archived")
+  @@map("chapters")
+}
+
+model Lesson {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  chapterId       String   @map("chapter_id") @db.Uuid
+  title           String   @map("title")
+  durationMinutes Int      @default(0) @map("duration_minutes")
+  order           Int      @default(0) @map("order")
+  isLocked        Boolean  @default(false) @map("is_locked") // Global admin lock override
+  isArchived      Boolean  @default(false) @map("is_archived")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  chapter          Chapter           @relation(fields: [chapterId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  breakdownContent BreakdownContent?
+  flashcards       Flashcard[]
+  progress         LessonProgress[]
+  quizAttempts     QuizAttempt[]
+
+  @@index([chapterId, order], map: "idx_lessons_chapter_id_order")
+  @@map("lessons")
+}
+
+// ==============================================================================
+// DOMAIN 3: ENROLLMENT & PROGRESS
+// ==============================================================================
+
+model Enrollment {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId  String   @map("profile_id") @db.Uuid
+  subjectId  String   @map("subject_id") @db.Uuid
+  enrolledAt DateTime @default(now()) @map("enrolled_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([profileId, subjectId], map: "uq_enrollments_profile_subject")
+  @@index([subjectId], map: "idx_enrollments_subject_id")
+  @@map("enrollments")
+}
+
+model LessonProgress {
+  id          String       @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId   String       @map("profile_id") @db.Uuid
+  lessonId    String       @map("lesson_id") @db.Uuid
+  status      LessonStatus @default(NOT_STARTED) @map("status")
+  startedAt   DateTime?    @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([profileId, lessonId], map: "uq_lesson_progress_profile_lesson")
+  @@index([lessonId], map: "idx_lesson_progress_lesson_id")
+  @@map("lesson_progress")
+}
+
+// ==============================================================================
+// DOMAIN 4: BREAKDOWN CONTENT CMS (CANONICAL STRUCTURED CONTENT)
+// ==============================================================================
+
+model BreakdownContent {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  lessonId           String   @unique @map("lesson_id") @db.Uuid
+  overview           String   @map("overview")
+  summary            String   @map("summary")
+  readingTimeMinutes Int      @default(5) @map("reading_time_minutes")
+  createdAt          DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lesson        Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  concepts      Concept[]
+  terms         Term[]
+  steps         Step[]
+  quizQuestions QuizQuestion[]
+
+  @@map("breakdown_contents")
+}
+
+model Concept {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  breakdownId String @map("breakdown_id") @db.Uuid
+  title       String @map("title")
+  explanation String @map("explanation")
+  order       Int    @default(0) @map("order")
+
+  breakdown BreakdownContent @relation(fields: [breakdownId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([breakdownId, order], map: "idx_concepts_breakdown_id_order")
+  @@map("concepts")
+}
+
+model Term {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  breakdownId String @map("breakdown_id") @db.Uuid
+  term        String @map("term")
+  definition  String @map("definition")
+  order       Int    @default(0) @map("order")
+
+  breakdown BreakdownContent @relation(fields: [breakdownId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([breakdownId, order], map: "idx_terms_breakdown_id_order")
+  @@map("terms")
+}
+
+model Step {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  breakdownId String @map("breakdown_id") @db.Uuid
+  title       String @map("title")
+  description String @map("description")
+  order       Int    @default(0) @map("order")
+
+  breakdown BreakdownContent @relation(fields: [breakdownId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([breakdownId, order], map: "idx_steps_breakdown_id_order")
+  @@map("steps")
+}
+
+model QuizQuestion {
+  id                 String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  breakdownId        String   @map("breakdown_id") @db.Uuid
+  question           String   @map("question")
+  options            String[] @map("options")
+  correctOptionIndex Int      @map("correct_option_index") // Protected server-side; omitted from client queries
+  explanation        String   @map("explanation")          // Protected server-side; returned after submission
+  order              Int      @default(0) @map("order")
+
+  breakdown BreakdownContent @relation(fields: [breakdownId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([breakdownId, order], map: "idx_quiz_questions_breakdown_id_order")
+  @@map("quiz_questions")
+}
+
+model QuizAttempt {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId      String   @map("profile_id") @db.Uuid
+  lessonId       String   @map("lesson_id") @db.Uuid
+  score          Int      @map("score")
+  totalQuestions Int      @map("total_questions")
+  answers        Json     @default("[]") @map("answers")
+  submittedAt    DateTime @default(now()) @map("submitted_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([profileId, lessonId], map: "idx_quiz_attempts_profile_lesson")
+  @@index([profileId, submittedAt], map: "idx_quiz_attempts_profile_submitted")
+  @@map("quiz_attempts")
+}
+
+// ==============================================================================
+// DOMAIN 5: FLASHCARDS & SPACED REPETITION (SIMPLIFIED SM-2)
+// ==============================================================================
+
+model Flashcard {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  lessonId    String   @map("lesson_id") @db.Uuid
+  question    String   @map("question")
+  answer      String   @map("answer")
+  explanation String   @map("explanation")
+  example     String?  @map("example")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lesson  Lesson            @relation(fields: [lessonId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  reviews FlashcardReview[]
+
+  @@index([lessonId], map: "idx_flashcards_lesson_id")
+  @@map("flashcards")
+}
+
+model FlashcardReview {
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId       String          @map("profile_id") @db.Uuid
+  flashcardId     String          @map("flashcard_id") @db.Uuid
+  rating          FlashcardRating @map("rating")
+  easeFactor      Float           @default(2.5) @map("ease_factor") // SM-2 parameter (minimum floor 1.3)
+  intervalDays    Int             @default(1) @map("interval_days")   // Days until subsequent review
+  repetitionCount Int             @default(0) @map("repetition_count") // Consecutive successful reviews
+  lastReviewedAt  DateTime        @default(now()) @map("last_reviewed_at") @db.Timestamptz(6)
+  nextReviewAt    DateTime        @map("next_review_at") @db.Timestamptz(6)
+
+  profile   Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  flashcard Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([profileId, flashcardId], map: "uq_flashcard_reviews_profile_flashcard")
+  @@index([profileId, nextReviewAt], map: "idx_flashcard_reviews_profile_next_review")
+  @@index([flashcardId], map: "idx_flashcard_reviews_flashcard_id")
+  @@map("flashcard_reviews")
+}
+
+// ==============================================================================
+// DOMAIN 6: AI MENTOR CONVERSATIONS
+// ==============================================================================
+
+model Conversation {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId String   @map("profile_id") @db.Uuid
+  subjectId String?  @map("subject_id") @db.Uuid
+  title     String   @map("title")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  profile  Profile   @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  subject  Subject?  @relation(fields: [subjectId], references: [id], onDelete: SetNull, onUpdate: Cascade)
+  messages Message[]
+
+  @@index([profileId], map: "idx_conversations_profile_id")
+  @@index([subjectId], map: "idx_conversations_subject_id")
+  @@map("conversations")
+}
+
+model Message {
+  id             String           @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  conversationId String           @map("conversation_id") @db.Uuid
+  role           MessageRole      @map("role")
+  content        String           @map("content")
+  feedback       MessageFeedback? @map("feedback")
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([conversationId], map: "idx_messages_conversation_id")
+  @@map("messages")
+}
+
+// ==============================================================================
+// DOMAIN 7: GAMIFICATION & ACTIVITY LEDGER
+// ==============================================================================
+
+model UserActivity {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId   String   @map("profile_id") @db.Uuid
+  action      String   @map("action")
+  description String   @map("description")
+  occurredAt  DateTime @default(now()) @map("occurred_at") @db.Timestamptz(6)
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+
+  @@index([profileId, occurredAt], map: "idx_user_activities_profile_occurred")
+  @@map("user_activities")
+}
+
+model Achievement {
+  id          String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  name        String   @unique @map("name")
+  description String   @map("description")
+  iconName    String   @map("icon_name")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  userAchievements UserAchievement[]
+
+  @@map("achievements")
+}
+
+model UserAchievement {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  profileId     String   @map("profile_id") @db.Uuid
+  achievementId String   @map("achievement_id") @db.Uuid
+  earnedAt      DateTime @default(now()) @map("earned_at") @db.Timestamptz(6)
+
+  profile     Profile     @relation(fields: [profileId], references: [id], onDelete: Cascade, onUpdate: Cascade)
+  achievement Achievement @relation(fields: [achievementId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+
+  @@unique([profileId, achievementId], map: "uq_user_achievements_profile_achievement")
+  @@index([achievementId], map: "idx_user_achievements_achievement_id")
+  @@map("user_achievements")
+}

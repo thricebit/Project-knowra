@@ -1,140 +1,232 @@
-"use client";
-
-import { useState, useEffect } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { MOCK_BREAKDOWNS } from "@/lib/mock-breakdown-data";
-import { BreakdownContentSections } from "@/components/breakdown/BreakdownContentSections";
-import { ArrowLeft, Clock, BookOpen, Layers } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { prisma } from "@/lib/db";
+import { Role, LessonStatus } from "@prisma/client";
+import { BreakdownViewClient } from "./BreakdownViewClient";
+import { BreakdownContentData } from "@/components/breakdown/BreakdownContentSections";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Lock, BookOpen, ArrowLeft, AlertCircle } from "lucide-react";
+import { enrollInSubjectAction } from "@/actions/learning";
 
-export default function BreakdownPage() {
-  const params = useParams();
-  const router = useRouter();
-  const topicId = params.topicId as string;
-  
-  const [isCompleted, setIsCompleted] = useState(false);
-  const [activeSection, setActiveSection] = useState("overview");
+export default async function BreakdownPage({
+  params,
+}: {
+  params: Promise<{ topicId: string }>;
+}) {
+  const { topicId } = await params;
 
-  // Load mock data
-  const content = MOCK_BREAKDOWNS[topicId];
+  // 1. Authoritative Server-Side User Authentication & Role Separation
+  const supabase = await createClient();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
 
-  // Intersection Observer for scroll spy
-  useEffect(() => {
-    if (!content) return;
-    
-    const sections = ["overview", "key-concepts", "steps", "example", "terms", "summary", "quiz"];
-    
-    const observer = new IntersectionObserver((entries) => {
-      entries.forEach(entry => {
-        if (entry.isIntersecting) {
-          setActiveSection(entry.target.id);
-        }
-      });
-    }, { rootMargin: "-20% 0px -60% 0px" });
+  if (authError || !user) {
+    redirect(`/login?next=/learn/breakdown/${topicId}`);
+  }
 
-    sections.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) observer.observe(el);
-    });
+  const profile = await prisma.profile.findUnique({
+    where: { id: user.id },
+    select: { id: true, role: true },
+  });
 
-    return () => observer.disconnect();
-  }, [content]);
+  if (!profile || profile.role !== Role.USER) {
+    if (profile?.role === Role.ADMIN) {
+      redirect("/admin");
+    }
+    redirect("/login");
+  }
 
-  if (!content) {
+  // 2. Fetch Lesson, Chapter, Subject, and Breakdown Content
+  const lesson = await prisma.lesson.findUnique({
+    where: { id: topicId },
+    include: {
+      chapter: {
+        include: {
+          subject: {
+            select: {
+              id: true,
+              name: true,
+              category: true,
+              description: true,
+              isArchived: true,
+            },
+          },
+        },
+      },
+      breakdownContent: {
+        include: {
+          concepts: { orderBy: { order: "asc" } },
+          steps: { orderBy: { order: "asc" } },
+          terms: { orderBy: { order: "asc" } },
+          quizQuestions: {
+            orderBy: { order: "asc" },
+            select: {
+              id: true,
+              question: true,
+              options: true,
+              order: true,
+              // Strictly omit correctOptionIndex and explanation from client payload!
+            },
+          },
+        },
+      },
+    },
+  });
+
+  // Verify existence and archival boundaries
+  if (
+    !lesson ||
+    lesson.isArchived ||
+    lesson.chapter.isArchived ||
+    lesson.chapter.subject.isArchived
+  ) {
+    notFound();
+  }
+
+  const subject = lesson.chapter.subject;
+
+  // 3. Verify Enrollment
+  const enrollment = await prisma.enrollment.findUnique({
+    where: {
+      profileId_subjectId: {
+        profileId: user.id,
+        subjectId: subject.id,
+      },
+    },
+  });
+
+  // Enrollment Gate: If not enrolled, fail closed with enrollment prompt
+  if (!enrollment) {
+    async function handleEnrollDirect() {
+      "use server";
+      await enrollInSubjectAction({ subjectId: subject.id });
+      redirect(`/learn/breakdown/${topicId}`);
+    }
+
     return (
-      <div className="flex flex-col items-center justify-center min-h-[60vh] space-y-4">
-        <h2 className="text-2xl font-bold">Topic Not Found</h2>
-        <p className="text-muted-foreground">The requested breakdown content does not exist.</p>
-        <Link href="/learn" className={buttonVariants({ variant: "default" })}>
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Learning
-        </Link>
+      <div className="min-h-[60vh] flex items-center justify-center py-12 px-4">
+        <Card className="max-w-md w-full bg-surface border-border/60 text-center p-8 space-y-6">
+          <div className="w-16 h-16 rounded-full bg-primary/10 text-primary flex items-center justify-center mx-auto">
+            <Lock className="w-8 h-8" />
+          </div>
+          <div className="space-y-2">
+            <span className="text-xs uppercase font-bold text-muted-foreground tracking-wider">
+              Enrollment Required
+            </span>
+            <h2 className="text-2xl font-bold tracking-tight text-foreground">
+              {subject.name}
+            </h2>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              You must be enrolled in <strong className="text-foreground">{subject.name}</strong> to access this lesson breakdown and interactive quiz.
+            </p>
+          </div>
+
+          <form action={handleEnrollDirect} className="space-y-3">
+            <Button type="submit" className="w-full gap-2">
+              <BookOpen className="w-4 h-4" /> Enroll Now to Access
+            </Button>
+            <Link
+              href="/learn"
+              className={buttonVariants({ variant: "ghost", className: "w-full text-xs text-muted-foreground" })}
+            >
+              <ArrowLeft className="w-3.5 h-3.5 mr-1" /> Return to Learning Hub
+            </Link>
+          </form>
+        </Card>
       </div>
     );
   }
 
-  const handleCopyCode = (code: string) => {
-    navigator.clipboard.writeText(code);
-    // In a real app, a toast would appear here.
-    console.log("Copied to clipboard!");
+  // 4. Handle Lesson without Authored Breakdown Content
+  if (!lesson.breakdownContent) {
+    return (
+      <div className="min-h-[50vh] flex items-center justify-center py-12 px-4">
+        <Card className="max-w-md w-full bg-surface border-border/60 text-center p-8 space-y-6">
+          <div className="w-14 h-14 rounded-full bg-muted/40 text-muted-foreground flex items-center justify-center mx-auto">
+            <AlertCircle className="w-7 h-7" />
+          </div>
+          <div className="space-y-2">
+            <span className="text-xs uppercase font-bold text-muted-foreground tracking-wider">
+              {subject.name} • Chapter {lesson.chapter.order}
+            </span>
+            <h2 className="text-xl font-bold tracking-tight text-foreground">
+              {lesson.title}
+            </h2>
+            <p className="text-muted-foreground text-sm leading-relaxed">
+              No breakdown content or interactive quiz has been authored for this lesson yet.
+              You can still study the lesson on the curriculum page or continue to other lessons.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
+            <Link
+              href={`/subjects/${subject.id}/lessons/${lesson.id}`}
+              className={buttonVariants({ className: "w-full gap-2" })}
+            >
+              <BookOpen className="w-4 h-4" /> View Lesson Page
+            </Link>
+            <Link
+              href={`/subjects/${subject.id}`}
+              className={buttonVariants({ variant: "outline", className: "w-full gap-2" })}
+            >
+              Back to Subject Curriculum
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  // 5. Query Lesson Progress
+  const progress = await prisma.lessonProgress.findUnique({
+    where: {
+      profileId_lessonId: {
+        profileId: user.id,
+        lessonId: lesson.id,
+      },
+    },
+    select: { status: true },
+  });
+
+  const isInitiallyCompleted = progress?.status === LessonStatus.COMPLETED;
+
+  // 6. Format Breakdown Content Data
+  const contentData: BreakdownContentData = {
+    lessonId: lesson.id,
+    subjectId: subject.id,
+    subjectName: subject.name,
+    topicTitle: lesson.title,
+    readingTime: `${lesson.breakdownContent.readingTimeMinutes} min read`,
+    overview: lesson.breakdownContent.overview,
+    summary: lesson.breakdownContent.summary,
+    keyConcepts: lesson.breakdownContent.concepts.map((c) => ({
+      title: c.title,
+      explanation: c.explanation,
+    })),
+    steps: lesson.breakdownContent.steps.map((s) => ({
+      title: s.title,
+      description: s.description,
+    })),
+    importantTerms: lesson.breakdownContent.terms.map((t) => ({
+      term: t.term,
+      definition: t.definition,
+    })),
+    quiz: lesson.breakdownContent.quizQuestions.map((q) => ({
+      id: q.id,
+      question: q.question,
+      options: q.options,
+      order: q.order,
+    })),
   };
 
-  const navItems = [
-    { id: "overview", label: "Overview" },
-    { id: "key-concepts", label: "Key Concepts" },
-    ...(content.steps ? [{ id: "steps", label: "Step-by-Step" }] : []),
-    ...(content.example ? [{ id: "example", label: "Example" }] : []),
-    { id: "terms", label: "Important Terms" },
-    { id: "summary", label: "Summary" },
-    { id: "quiz", label: "Knowledge Check" }
-  ];
-
   return (
-    <div className="animate-in fade-in duration-500 pb-12">
-      
-      {/* Breadcrumb & Header */}
-      <div className="mb-8">
-        <Button variant="ghost" size="sm" onClick={() => router.back()} className="mb-4 -ml-3 text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back
-        </Button>
-        <div className="flex items-center gap-2 text-sm text-primary font-medium mb-3">
-          <BookOpen className="w-4 h-4" /> {content.subjectName}
-        </div>
-        <h1 className="text-3xl md:text-4xl font-extrabold tracking-tight mb-4 text-foreground">
-          {content.topicTitle}
-        </h1>
-        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-          <div className="flex items-center gap-1.5 bg-surface-muted px-2.5 py-1 rounded-md border border-border/40">
-            <Clock className="w-4 h-4" /> {content.readingTime}
-          </div>
-          <div className="flex items-center gap-1.5 bg-surface-muted px-2.5 py-1 rounded-md border border-border/40">
-            <Layers className="w-4 h-4" /> Breakdown Mode
-          </div>
-        </div>
-      </div>
-
-      <div className="flex flex-col lg:flex-row gap-8 items-start relative">
-        
-        {/* Main Content Area */}
-        <div className="flex-1 min-w-0">
-          <BreakdownContentSections 
-            content={content}
-            onCopyCode={handleCopyCode}
-            onComplete={() => setIsCompleted(true)}
-            isCompleted={isCompleted}
-          />
-        </div>
-
-        {/* Navigation Sidebar (Desktop) */}
-        <aside className="hidden lg:block w-64 shrink-0 sticky top-24">
-          <div className="p-5 rounded-2xl border border-border/40 bg-surface shadow-sm">
-            <h3 className="font-bold text-sm uppercase tracking-wider text-muted-foreground mb-4">Contents</h3>
-            <nav className="flex flex-col gap-1 relative">
-              {/* Active Indicator Line */}
-              <div className="absolute left-[11px] top-2 bottom-2 w-px bg-border/60 -z-10" />
-              
-              {navItems.map(item => {
-                const isActive = activeSection === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    onClick={() => document.getElementById(item.id)?.scrollIntoView({ behavior: 'smooth' })}
-                    className={`flex items-center gap-3 text-sm py-2 px-2 text-left transition-colors relative group ${
-                      isActive ? 'text-foreground font-semibold' : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <div className={`w-2 h-2 rounded-full border-2 bg-background transition-colors ${
-                      isActive ? 'border-primary ring-2 ring-primary/20' : 'border-muted-foreground/30 group-hover:border-primary/50'
-                    }`} />
-                    {item.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
-        </aside>
-
-      </div>
-    </div>
+    <BreakdownViewClient
+      content={contentData}
+      isInitiallyCompleted={isInitiallyCompleted}
+    />
   );
 }

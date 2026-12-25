@@ -3,13 +3,19 @@
 import { useState } from "react";
 import { AdminSidebar } from "@/components/layout/admin/AdminSidebar";
 import { AdminHeader } from "@/components/layout/admin/AdminHeader";
+import type { UserLayoutProfile } from "@/types/user";
+
+interface AdminShellProps {
+  children: React.ReactNode;
+  user?: UserLayoutProfile | null;
+}
 
 /**
  * AdminShell — Client Component island that owns collapse/mobile-open state.
- * Keeps admin/layout.tsx as a Server Component so it can eventually
- * perform server-side auth checks and data fetching.
+ * Keeps admin/layout.tsx as a Server Component so it can perform
+ * server-side auth checks and data fetching.
  */
-export function AdminShell({ children }: { children: React.ReactNode }) {
+export function AdminShell({ children, user }: AdminShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -27,7 +33,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
           collapsed ? "lg:ml-20" : "lg:ml-64"
         }`}
       >
-        <AdminHeader setMobileOpen={setMobileOpen} />
+        <AdminHeader setMobileOpen={setMobileOpen} user={user} />
         <main className="flex-1 p-4 md:p-6 overflow-x-hidden bg-background">
           {children}
         </main>
@@ -35,4 +41,3 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 }
-

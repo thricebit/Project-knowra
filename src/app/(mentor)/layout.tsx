@@ -1,7 +1,20 @@
 import { Sidebar } from "@/components/layout/app/Sidebar";
 import { MobileNavigation } from "@/components/layout/app/MobileNavigation";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { redirect } from "next/navigation";
 
-export default function MentorLayout({ children }: { children: React.ReactNode }) {
+export default async function MentorLayout({ children }: { children: React.ReactNode }) {
+  const profile = await getAuthenticatedProfile();
+
+  if (!profile) {
+    redirect("/login");
+  }
+
+  // Strict role separation: Only verified USER accounts can access student mentor layout
+  if (profile.role !== "USER") {
+    redirect("/admin");
+  }
+
   return (
     <div className="flex min-h-screen bg-background text-foreground h-screen overflow-hidden">
       <Sidebar />

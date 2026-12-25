@@ -1,30 +1,59 @@
 "use client";
 
-import { useState } from "react";
+import { useState, Suspense } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { signInAction } from "@/actions/auth";
+import { getRolePermittedDestination, type UserRole } from "@/lib/auth-redirects";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 
-export default function LoginPage() {
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError("");
-    
-    // Simulate API call
-    setTimeout(() => {
+
+    try {
+      const result = await signInAction({ email, password });
+
+      if (!result.success) {
+        setError(result.error || "Invalid email or password. Please try again.");
+        return;
+      }
+
+      // Enforce authoritative role separation on redirect
+      const role: UserRole = result.data?.role ?? "USER";
+      const nextParam = searchParams.get("next");
+      const destination = getRolePermittedDestination(nextParam, role);
+
+      router.push(destination);
+      router.refresh();
+    } catch {
+      setError("An unexpected error occurred during sign in. Please try again.");
+    } finally {
       setIsLoading(false);
-      // Mock validation failure for demo purposes if email is missing
-      setError("Invalid email or password. Please try again.");
-    }, 1500);
+    }
   };
 
   return (
@@ -42,32 +71,41 @@ export default function LoginPage() {
               {error}
             </div>
           )}
-          
+
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input 
-              id="email" 
-              type="email" 
-              placeholder="m@example.com" 
-              required 
-              disabled={isLoading} 
+            <Input
+              id="email"
+              name="email"
+              type="email"
+              placeholder="m@example.com"
+              required
+              disabled={isLoading}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               className="bg-background"
             />
           </div>
-          
+
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <Label htmlFor="password">Password</Label>
-              <Link href="/forgot-password" className="text-sm font-medium text-primary hover:underline">
+              <Link
+                href="/forgot-password"
+                className="text-sm font-medium text-primary hover:underline"
+              >
                 Forgot password?
               </Link>
             </div>
             <div className="relative">
-              <Input 
-                id="password" 
-                type={showPassword ? "text" : "password"} 
-                required 
+              <Input
+                id="password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
                 disabled={isLoading}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 className="bg-background pr-10"
               />
               <button
@@ -83,10 +121,13 @@ export default function LoginPage() {
               </button>
             </div>
           </div>
-          
+
           <div className="flex items-center space-x-2 pt-2">
-            <Checkbox id="remember" disabled={isLoading} />
-            <Label htmlFor="remember" className="text-sm font-normal text-muted-foreground">
+            <Checkbox id="remember" name="remember" disabled={isLoading} />
+            <Label
+              htmlFor="remember"
+              className="text-sm font-normal text-muted-foreground"
+            >
               Remember me for 30 days
             </Label>
           </div>
@@ -104,12 +145,38 @@ export default function LoginPage() {
           </Button>
           <div className="text-center text-sm text-muted-foreground">
             Don&apos;t have an account?{" "}
-            <Link href="/register" className="font-medium text-primary hover:underline">
+            <Link
+              href="/register"
+              className="font-medium text-primary hover:underline"
+            >
               Create account
             </Link>
           </div>
         </CardFooter>
       </form>
     </Card>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <Card className="border-border/50 shadow-sm bg-surface">
+          <CardHeader className="space-y-1">
+            <CardTitle className="text-2xl text-center">Welcome back</CardTitle>
+            <CardDescription className="text-center">
+              Enter your email to sign in to your account
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="h-10 bg-surface-muted/50 rounded-md animate-pulse" />
+            <div className="h-10 bg-surface-muted/50 rounded-md animate-pulse" />
+          </CardContent>
+        </Card>
+      }
+    >
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -1,23 +1,58 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Menu, Search, Bell, LogOut, User as UserIcon } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { Menu, Search, Bell, LogOut, Settings, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { 
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, 
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger 
 } from "@/components/ui/dropdown-menu";
+import { signOutAction } from "@/actions/auth";
+import { getInitials } from "@/lib/utils";
+import type { UserLayoutProfile } from "@/types/user";
 
 interface AdminHeaderProps {
   setMobileOpen: (open: boolean) => void;
+  user?: UserLayoutProfile | null;
 }
 
-export function AdminHeader({ setMobileOpen }: AdminHeaderProps) {
+export function AdminHeader({ setMobileOpen, user }: AdminHeaderProps) {
+  const router = useRouter();
   const pathname = usePathname();
   const pathSegments = pathname.split("/").filter(Boolean);
+
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+
+  const displayName = user?.displayName || "Admin User";
+  const email = user?.email || "admin@knowra.com";
+  const initials = getInitials(displayName);
+
+  const handleLogout = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (isLoggingOut) return;
+
+    setIsLoggingOut(true);
+    setLogoutError("");
+
+    try {
+      const result = await signOutAction();
+      if (!result.success) {
+        setLogoutError(result.error || "Failed to log out. Please try again.");
+        setIsLoggingOut(false);
+        return;
+      }
+      router.push("/login");
+      router.refresh();
+    } catch {
+      setLogoutError("An unexpected error occurred during log out.");
+      setIsLoggingOut(false);
+    }
+  };
   
   // Create breadcrumbs based on pathname
   const renderBreadcrumbs = () => {
@@ -77,22 +112,40 @@ export function AdminHeader({ setMobileOpen }: AdminHeaderProps) {
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="ghost" className="relative h-9 w-9 rounded-full" />}>
               <Avatar className="h-9 w-9 border border-border/40">
-                <AvatarFallback className="bg-primary text-primary-foreground font-semibold">AD</AvatarFallback>
+                <AvatarImage src={user?.avatarUrl || ""} alt={displayName} />
+                <AvatarFallback className="bg-primary text-primary-foreground font-semibold">{initials}</AvatarFallback>
               </Avatar>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuLabel className="flex flex-col">
-              <span>Admin User</span>
-              <span className="text-xs text-muted-foreground font-normal">admin@knowra.com</span>
+              <span>{displayName}</span>
+              <span className="text-xs text-muted-foreground font-normal">{email}</span>
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
-            <DropdownMenuItem render={<Link href="/settings" className="cursor-pointer" />}>
-                <UserIcon className="mr-2 h-4 w-4" />
-                <span>My Profile</span>
+            <DropdownMenuItem render={<Link href="/admin/settings" className="cursor-pointer" />}>
+              <Settings className="mr-2 h-4 w-4" />
+              <span>Admin Settings</span>
             </DropdownMenuItem>
-            <DropdownMenuItem render={<Link href="/dashboard" className="cursor-pointer" />}>
+            {logoutError && (
+              <>
+                <DropdownMenuSeparator />
+                <div className="px-2 py-1 text-xs text-destructive font-medium">
+                  {logoutError}
+                </div>
+              </>
+            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem 
+              onClick={handleLogout}
+              disabled={isLoggingOut}
+              className="cursor-pointer text-destructive focus:text-destructive"
+            >
+              {isLoggingOut ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
                 <LogOut className="mr-2 h-4 w-4" />
-                <span>Exit Admin Shell</span>
+              )}
+              <span>{isLoggingOut ? "Signing out..." : "Sign Out"}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
