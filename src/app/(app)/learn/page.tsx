@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { getActiveCurriculumCatalog } from "@/lib/curriculum-cache";
 import { prisma } from "@/lib/db";
 import { Role, LessonStatus } from "@prisma/client";
 import {
@@ -10,107 +11,78 @@ import {
 } from "./LearnClient";
 
 export default async function LearnPage() {
-  // 1. Authoritative Server-Side User Authentication & Role Separation
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  // 1. Authoritative Server-Side User Authentication & Role Separation (memoized per-request)
+  const profile = await getAuthenticatedProfile();
 
-  if (authError || !user) {
+  if (!profile) {
     redirect("/login?next=/learn");
   }
 
-  const profile = await prisma.profile.findUnique({
-    where: { id: user.id },
-    select: { id: true, role: true },
-  });
-
-  if (!profile || profile.role !== Role.USER) {
-    if (profile?.role === Role.ADMIN) {
+  if (profile.role !== Role.USER) {
+    if (profile.role === Role.ADMIN) {
       redirect("/admin");
     }
     redirect("/login");
   }
 
-  // 2. Query All Active Subjects with Active Chapters and Lessons
-  const allSubjects = await prisma.subject.findMany({
-    where: { isArchived: false },
-    orderBy: { order: "asc" },
-    include: {
-      chapters: {
-        where: { isArchived: false },
-        orderBy: { order: "asc" },
-        include: {
-          lessons: {
-            where: { isArchived: false },
-            orderBy: { order: "asc" },
-            select: {
-              id: true,
-              title: true,
-              durationMinutes: true,
-              order: true,
-              breakdownContent: {
-                select: { id: true },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
-
-  // 3. Query Caller's Active Enrollments
-  const enrollments = await prisma.enrollment.findMany({
-    where: { profileId: user.id },
-    select: {
-      subjectId: true,
-      enrolledAt: true,
-    },
-    orderBy: { enrolledAt: "desc" },
-  });
-
-  const enrolledSubjectIds = new Set(enrollments.map((e) => e.subjectId));
-
-  // 4. Query Caller's Lesson Progress
-  const progressRecords = await prisma.lessonProgress.findMany({
-    where: { profileId: user.id },
-    select: {
-      lessonId: true,
-      status: true,
-      updatedAt: true,
-    },
-  });
-
-  const progressMap = new Map(progressRecords.map((p) => [p.lessonId, p.status]));
-
-  // 5. Query Caller's Stats and Activity
-  const userStats = await prisma.userStats.findUnique({
-    where: { profileId: user.id },
-    select: {
-      xp: true,
-      level: true,
-      streak: true,
-    },
-  });
-
-  const rawActivities = await prisma.userActivity.findMany({
-    where: { profileId: user.id },
-    orderBy: { occurredAt: "desc" },
-    take: 5,
-  });
-
-  // Calculate 7-day activity distribution
   const past7Days = new Date();
   past7Days.setDate(past7Days.getDate() - 7);
 
-  const pastWeekActivities = await prisma.userActivity.findMany({
-    where: {
-      profileId: user.id,
-      occurredAt: { gte: past7Days },
-    },
-    select: { occurredAt: true },
-  });
+  // 2. Parallelize all independent queries + cached global curriculum catalog
+  const [
+    allSubjects,
+    enrollments,
+    progressRecords,
+    userStats,
+    rawActivities,
+    pastWeekActivities,
+  ] = await Promise.all([
+    getActiveCurriculumCatalog(),
+    prisma.enrollment.findMany({
+      where: { profileId: profile.id },
+      select: {
+        subjectId: true,
+        enrolledAt: true,
+      },
+      orderBy: { enrolledAt: "desc" },
+    }),
+    prisma.lessonProgress.findMany({
+      where: { profileId: profile.id },
+      select: {
+        lessonId: true,
+        status: true,
+      },
+    }),
+    prisma.userStats.findUnique({
+      where: { profileId: profile.id },
+      select: {
+        xp: true,
+        level: true,
+        streak: true,
+      },
+    }),
+    prisma.userActivity.findMany({
+      where: { profileId: profile.id },
+      orderBy: { occurredAt: "desc" },
+      take: 5,
+      select: {
+        id: true,
+        action: true,
+        description: true,
+        occurredAt: true,
+      },
+    }),
+    prisma.userActivity.findMany({
+      where: {
+        profileId: profile.id,
+        occurredAt: { gte: past7Days },
+      },
+      select: { occurredAt: true },
+    }),
+  ]);
+
+  const enrolledSubjectIds = new Set(enrollments.map((e) => e.subjectId));
+  const progressMap = new Map(progressRecords.map((p) => [p.lessonId, p.status]));
 
   // Bucket past week activities into 7 days (Monday through Sunday)
   const weeklyActivityCounts = [0, 0, 0, 0, 0, 0, 0];
@@ -171,7 +143,7 @@ export default async function LearnPage() {
         }
       }
 
-      if (l.breakdownContent) {
+      if (l.hasBreakdown) {
         authoredBreakdownsCount++;
       }
     }

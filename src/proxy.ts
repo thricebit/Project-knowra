@@ -37,7 +37,14 @@ export async function proxy(request: NextRequest) {
   }
 
   // 3. For authenticated users, determine the authoritative database role
-  if (user) {
+  // only when the route requires role-based authorization or auth-page redirection.
+  const needsRoleCheck =
+    isProtectedPath(pathname) ||
+    isAuthPath(pathname) ||
+    isAdminPath(pathname) ||
+    isUserPath(pathname);
+
+  if (user && needsRoleCheck) {
     let userRole: UserRole | null = null;
     let dbLookupFailed = false;
 

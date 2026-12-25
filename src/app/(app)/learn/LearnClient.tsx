@@ -232,6 +232,7 @@ export function LearnClient({
                   <div className="flex flex-wrap items-center gap-3">
                     <Link
                       href={`/subjects/${continueSubject.id}/lessons/${continueSubject.nextLesson.id}`}
+                      prefetch={false}
                       className={buttonVariants({ className: "w-full md:w-auto gap-2" })}
                     >
                       <PlayCircle className="w-4 h-4" />
@@ -239,6 +240,7 @@ export function LearnClient({
                     </Link>
                     <Link
                       href={`/learn/breakdown/${continueSubject.nextLesson.id}`}
+                      prefetch={false}
                       className={buttonVariants({
                         variant: "outline",
                         className: "w-full md:w-auto gap-2",
@@ -339,6 +341,7 @@ export function LearnClient({
                       </div>
                       <Link
                         href={`/subjects/${course.id}`}
+                        prefetch={false}
                         className={buttonVariants({
                           variant: "ghost",
                           size: "sm",

@@ -132,6 +132,7 @@ function LessonRow({
   return (
     <Link 
       href={lessonUrl}
+      prefetch={false}
       className="w-full flex items-center justify-between p-3 rounded-lg text-left transition-colors bg-background/40 hover:bg-surface/80 group"
     >
       <div className="flex items-center gap-3">
@@ -375,6 +376,7 @@ export function SubjectDetailClient({
                         ? `/subjects/${subject.id}/lessons/${firstIncompleteLesson.id}`
                         : `/subjects/${subject.id}/lessons/${subject.chapters[0]?.lessons[0]?.id || ""}`
                     }
+                    prefetch={false}
                     className={buttonVariants({ className: "w-full gap-2 text-sm h-11" })}
                   >
                     <PlayCircle className="w-4 h-4" />

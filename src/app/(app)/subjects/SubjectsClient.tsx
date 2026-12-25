@@ -196,6 +196,7 @@ export function SubjectsClient({ initialSubjects }: SubjectsClientProps) {
                 <CardFooter className="pt-4 border-t border-border/40 bg-transparent">
                   <Link
                     href={`/subjects/${subject.id}`}
+                    prefetch={false}
                     className={buttonVariants({
                       variant: subject.isEnrolled ? "default" : "outline",
                       className: "w-full gap-2 group/btn",

@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
 import { prisma } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { Role } from "@prisma/client";
@@ -30,23 +30,14 @@ function computeUserMetrics(
 }
 
 export default async function AdminUsersPage() {
-  const supabase = await createClient();
-  const {
-    data: { user: currentUser },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const currentProfile = await getAuthenticatedProfile();
 
-  if (authError || !currentUser) {
+  if (!currentProfile) {
     redirect("/login");
   }
 
   // Independent server-side administrator authorization verification
-  const currentProfile = await prisma.profile.findUnique({
-    where: { id: currentUser.id },
-    select: { role: true },
-  });
-
-  if (!currentProfile || currentProfile.role !== Role.ADMIN) {
+  if (currentProfile.role !== Role.ADMIN) {
     redirect("/dashboard");
   }
 
@@ -106,7 +97,7 @@ export default async function AdminUsersPage() {
     <AdminUsersClient
       users={serializedUsers}
       metrics={metrics}
-      currentAdminId={currentUser.id}
+      currentAdminId={currentProfile.id}
     />
   );
 }

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
 import { prisma } from "@/lib/db";
 import { Role, LessonStatus } from "@prisma/client";
 import { BreakdownViewClient } from "./BreakdownViewClient";
@@ -17,65 +17,82 @@ export default async function BreakdownPage({
 }) {
   const { topicId } = await params;
 
-  // 1. Authoritative Server-Side User Authentication & Role Separation
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
+  // 1. Authoritative Server-Side User Authentication & Role Separation (memoized per-request)
+  const profile = await getAuthenticatedProfile();
 
-  if (authError || !user) {
+  if (!profile) {
     redirect(`/login?next=/learn/breakdown/${topicId}`);
   }
 
-  const profile = await prisma.profile.findUnique({
-    where: { id: user.id },
-    select: { id: true, role: true },
-  });
-
-  if (!profile || profile.role !== Role.USER) {
-    if (profile?.role === Role.ADMIN) {
+  if (profile.role !== Role.USER) {
+    if (profile.role === Role.ADMIN) {
       redirect("/admin");
     }
     redirect("/login");
   }
 
-  // 2. Fetch Lesson, Chapter, Subject, and Breakdown Content
-  const lesson = await prisma.lesson.findUnique({
-    where: { id: topicId },
-    include: {
-      chapter: {
-        include: {
-          subject: {
-            select: {
-              id: true,
-              name: true,
-              category: true,
-              description: true,
-              isArchived: true,
+  // 2. Parallel fetch: Lesson + Breakdown + Enrollment + LessonProgress
+  const [lesson, enrollment, progress] = await Promise.all([
+    prisma.lesson.findUnique({
+      where: { id: topicId },
+      include: {
+        chapter: {
+          include: {
+            subject: {
+              select: {
+                id: true,
+                name: true,
+                category: true,
+                description: true,
+                isArchived: true,
+              },
+            },
+          },
+        },
+        breakdownContent: {
+          include: {
+            concepts: { orderBy: { order: "asc" } },
+            steps: { orderBy: { order: "asc" } },
+            terms: { orderBy: { order: "asc" } },
+            quizQuestions: {
+              orderBy: { order: "asc" },
+              select: {
+                id: true,
+                question: true,
+                options: true,
+                order: true,
+                // Strictly omit correctOptionIndex and explanation from client payload!
+              },
             },
           },
         },
       },
-      breakdownContent: {
-        include: {
-          concepts: { orderBy: { order: "asc" } },
-          steps: { orderBy: { order: "asc" } },
-          terms: { orderBy: { order: "asc" } },
-          quizQuestions: {
-            orderBy: { order: "asc" },
-            select: {
-              id: true,
-              question: true,
-              options: true,
-              order: true,
-              // Strictly omit correctOptionIndex and explanation from client payload!
+    }),
+    prisma.enrollment.findFirst({
+      where: {
+        profileId: profile.id,
+        subject: {
+          chapters: {
+            some: {
+              lessons: {
+                some: { id: topicId },
+              },
             },
           },
         },
       },
-    },
-  });
+      select: { id: true },
+    }),
+    prisma.lessonProgress.findUnique({
+      where: {
+        profileId_lessonId: {
+          profileId: profile.id,
+          lessonId: topicId,
+        },
+      },
+      select: { status: true },
+    }),
+  ]);
 
   // Verify existence and archival boundaries
   if (
@@ -88,16 +105,6 @@ export default async function BreakdownPage({
   }
 
   const subject = lesson.chapter.subject;
-
-  // 3. Verify Enrollment
-  const enrollment = await prisma.enrollment.findUnique({
-    where: {
-      profileId_subjectId: {
-        profileId: user.id,
-        subjectId: subject.id,
-      },
-    },
-  });
 
   // Enrollment Gate: If not enrolled, fail closed with enrollment prompt
   if (!enrollment) {
@@ -180,17 +187,6 @@ export default async function BreakdownPage({
       </div>
     );
   }
-
-  // 5. Query Lesson Progress
-  const progress = await prisma.lessonProgress.findUnique({
-    where: {
-      profileId_lessonId: {
-        profileId: user.id,
-        lessonId: lesson.id,
-      },
-    },
-    select: { status: true },
-  });
 
   const isInitiallyCompleted = progress?.status === LessonStatus.COMPLETED;
 

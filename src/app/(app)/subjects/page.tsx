@@ -1,69 +1,37 @@
 import { prisma } from "@/lib/db";
-import { createClient } from "@/lib/supabase/server";
-import { Prisma, LessonStatus } from "@prisma/client";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { getActiveCurriculumCatalog, type CachedCatalogSubject } from "@/lib/curriculum-cache";
+import { LessonStatus } from "@prisma/client";
 import { SubjectsClient, type SubjectItem } from "./SubjectsClient";
 import { AlertCircle } from "lucide-react";
 
-type SubjectWithCurriculum = Prisma.SubjectGetPayload<{
-  include: {
-    chapters: {
-      select: {
-        id: true;
-        lessons: {
-          select: { id: true };
-        };
-      };
-    };
-  };
-}>;
-
 export default async function SubjectsPage() {
+  const profile = await getAuthenticatedProfile();
+
   let initialSubjects: SubjectItem[] = [];
   let dbError: string | null = null;
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const [rawSubjects, enrollments, progressRecords] = await Promise.all([
+      getActiveCurriculumCatalog(),
+      profile
+        ? prisma.enrollment.findMany({
+            where: { profileId: profile.id },
+            select: { subjectId: true },
+          })
+        : Promise.resolve([]),
+      profile
+        ? prisma.lessonProgress.findMany({
+            where: { profileId: profile.id, status: LessonStatus.COMPLETED },
+            select: { lessonId: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
-    let enrolledSubjectIds = new Set<string>();
-    let completedLessonIds = new Set<string>();
+    const enrolledSubjectIds = new Set(enrollments.map((e) => e.subjectId));
+    const completedLessonIds = new Set(progressRecords.map((p) => p.lessonId));
 
-    if (user) {
-      const [enrollments, progressRecords] = await Promise.all([
-        prisma.enrollment.findMany({
-          where: { profileId: user.id },
-          select: { subjectId: true },
-        }),
-        prisma.lessonProgress.findMany({
-          where: { profileId: user.id, status: LessonStatus.COMPLETED },
-          select: { lessonId: true },
-        }),
-      ]);
-
-      enrolledSubjectIds = new Set(enrollments.map((e) => e.subjectId));
-      completedLessonIds = new Set(progressRecords.map((p) => p.lessonId));
-    }
-
-    const rawSubjects: SubjectWithCurriculum[] = await prisma.subject.findMany({
-      where: { isArchived: false },
-      orderBy: { order: "asc" },
-      include: {
-        chapters: {
-          where: { isArchived: false },
-          select: {
-            id: true,
-            lessons: {
-              where: { isArchived: false },
-              select: { id: true },
-            },
-          },
-        },
-      },
-    });
-
-    initialSubjects = rawSubjects.map((s: SubjectWithCurriculum) => {
+    initialSubjects = rawSubjects.map((s: CachedCatalogSubject) => {
       const totalChapters = s.chapters.length;
       const totalLessons = s.chapters.reduce((acc: number, c) => acc + c.lessons.length, 0);
       const isEnrolled = enrolledSubjectIds.has(s.id);

@@ -4,14 +4,28 @@
 import { createClient } from "../lib/supabase/server.ts";
 // @ts-expect-error Node ESM requires explicit extension under native execution
 import { prisma } from "../lib/db.ts";
-import { revalidatePath } from "next/cache.js";
+import { revalidatePath, updateTag } from "next/cache.js";
 import { Role } from "@prisma/client";
+
+// Matches CURRICULUM_CATALOG_TAG in src/lib/curriculum-cache.ts (kept local so
+// Node --experimental-strip-types CLI tests can import this file directly).
+const CURRICULUM_CATALOG_TAG = "curriculum-catalog";
 
 function safeRevalidatePath(path: string) {
   try {
     revalidatePath(path);
   } catch {
     // Gracefully handle execution outside Next.js request scope (e.g. CLI test scripts)
+  }
+}
+
+function safeInvalidateCurriculumCatalog() {
+  try {
+    // Immediate expiration (read-your-own-writes) so subsequent requests do not
+    // receive stale subjects, chapters, or lessons after admin mutations.
+    updateTag(CURRICULUM_CATALOG_TAG);
+  } catch {
+    // Gracefully handle execution outside Next.js Server Action scope (e.g. CLI test scripts)
   }
 }
 
@@ -134,6 +148,7 @@ export async function createSubjectAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
@@ -223,6 +238,7 @@ export async function updateSubjectAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
@@ -404,6 +420,7 @@ export async function createChapterAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/subjects");
@@ -480,6 +497,7 @@ export async function updateChapterAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/subjects");
@@ -538,6 +556,7 @@ export async function reorderChaptersAction(
       )
     );
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${subjectId}`);
@@ -583,6 +602,7 @@ export async function archiveChapterAction(
       data: { isArchived: true },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/subjects");
@@ -631,6 +651,7 @@ export async function restoreChapterAction(
       data: { isArchived: false },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/admin/subjects");
     safeRevalidatePath("/subjects");
@@ -725,6 +746,7 @@ export async function createLessonAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${chapter.subjectId}`);
@@ -811,6 +833,7 @@ export async function updateLessonAction(
       },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${existing.chapter.subjectId}`);
@@ -875,6 +898,7 @@ export async function reorderLessonsAction(
       )
     );
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${chapter.subjectId}`);
@@ -921,6 +945,7 @@ export async function archiveLessonAction(
       data: { isArchived: true },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${lesson.chapter.subjectId}`);
@@ -970,6 +995,7 @@ export async function restoreLessonAction(
       data: { isArchived: false },
     });
 
+    safeInvalidateCurriculumCatalog();
     safeRevalidatePath("/admin/curriculum");
     safeRevalidatePath("/subjects");
     safeRevalidatePath(`/subjects/${lesson.chapter.subjectId}`);

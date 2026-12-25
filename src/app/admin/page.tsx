@@ -6,7 +6,7 @@ import {
   Users, BookOpen, Layers, RotateCcw, BarChart3,
   ArrowUpRight, Plus, Activity, AlertCircle 
 } from "lucide-react";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
 import { prisma } from "@/lib/db";
 import { Role } from "@prisma/client";
 
@@ -41,23 +41,14 @@ interface StatCard {
 }
 
 export default async function AdminDashboardPage() {
-  const supabase = await createClient();
-  const {
-    data: { user: currentUser },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const currentProfile = await getAuthenticatedProfile();
 
-  if (authError || !currentUser) {
+  if (!currentProfile) {
     redirect("/login");
   }
 
   // Authoritative server-side administrator authorization verification
-  const currentProfile = await prisma.profile.findUnique({
-    where: { id: currentUser.id },
-    select: { role: true, displayName: true },
-  });
-
-  if (!currentProfile || currentProfile.role !== Role.ADMIN) {
+  if (currentProfile.role !== Role.ADMIN) {
     redirect("/dashboard");
   }
 

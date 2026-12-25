@@ -3,6 +3,7 @@ import { Flame, Zap, Brain, Target, BookOpen, ChevronRight, Compass } from "luci
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { getActiveCurriculumCatalog } from "@/lib/curriculum-cache";
 import { prisma } from "@/lib/db";
 import { LessonStatus, Role } from "@prisma/client";
 
@@ -23,81 +24,53 @@ export default async function DashboardPage() {
 
   const userName = profile.displayName || "there";
 
-  // Real database queries for genuine enrollments and progress
-  const [enrollments, userProgressList, userStats] = await Promise.all([
+  // Parallel fetch: user-specific records + cached global curriculum catalog
+  const [enrollments, completedProgress, userStats, catalog] = await Promise.all([
     prisma.enrollment.findMany({
       where: { profileId: profile.id },
-      include: {
-        subject: {
-          include: {
-            chapters: {
-              where: { isArchived: false },
-              orderBy: { order: "asc" },
-              include: {
-                lessons: {
-                  where: { isArchived: false },
-                  orderBy: { order: "asc" },
-                },
-              },
-            },
-          },
-        },
-      },
+      select: { id: true, subjectId: true },
       orderBy: { enrolledAt: "desc" },
     }),
     prisma.lessonProgress.findMany({
-      where: { profileId: profile.id },
-      include: {
-        lesson: {
-          select: {
-            id: true,
-            title: true,
-            chapter: {
-              select: {
-                id: true,
-                title: true,
-                subjectId: true,
-                subject: {
-                  select: { id: true, name: true },
-                },
-              },
-            },
-          },
-        },
-      },
-      orderBy: { updatedAt: "desc" },
+      where: { profileId: profile.id, status: LessonStatus.COMPLETED },
+      select: { lessonId: true },
     }),
     prisma.userStats.findUnique({
       where: { profileId: profile.id },
+      select: { streak: true, level: true, xp: true },
     }),
+    getActiveCurriculumCatalog(),
   ]);
 
-  const completedLessonIdSet = new Set(
-    userProgressList.filter((p) => p.status === LessonStatus.COMPLETED).map((p) => p.lessonId)
-  );
+  const completedLessonIdSet = new Set(completedProgress.map((p) => p.lessonId));
+  const catalogById = new Map(catalog.map((s) => [s.id, s]));
 
-  const enrolledPrograms = enrollments.map((enr) => {
-    const s = enr.subject;
-    const allSubjectLessons = s.chapters.flatMap((c) => c.lessons);
-    const totalLessons = allSubjectLessons.length;
-    const completedCount = allSubjectLessons.filter((l) => completedLessonIdSet.has(l.id)).length;
-    const progressPercent = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+  const enrolledPrograms = enrollments
+    .map((enr) => {
+      const s = catalogById.get(enr.subjectId);
+      if (!s) return null;
 
-    // Find first incomplete lesson for direct "Continue Learning" access
-    const nextLesson = allSubjectLessons.find((l) => !completedLessonIdSet.has(l.id)) || allSubjectLessons[0] || null;
+      const allSubjectLessons = s.chapters.flatMap((c) => c.lessons);
+      const totalLessons = allSubjectLessons.length;
+      const completedCount = allSubjectLessons.filter((l) => completedLessonIdSet.has(l.id)).length;
+      const progressPercent = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
 
-    return {
-      enrollmentId: enr.id,
-      subjectId: s.id,
-      subjectName: s.name,
-      category: s.category,
-      totalChapters: s.chapters.length,
-      totalLessons,
-      completedLessons: completedCount,
-      progressPercent,
-      nextLesson,
-    };
-  });
+      // Find first incomplete lesson for direct "Continue Learning" access
+      const nextLesson = allSubjectLessons.find((l) => !completedLessonIdSet.has(l.id)) || allSubjectLessons[0] || null;
+
+      return {
+        enrollmentId: enr.id,
+        subjectId: s.id,
+        subjectName: s.name,
+        category: s.category,
+        totalChapters: s.chapters.length,
+        totalLessons,
+        completedLessons: completedCount,
+        progressPercent,
+        nextLesson,
+      };
+    })
+    .filter((p): p is NonNullable<typeof p> => p !== null);
 
   return (
     <div className="pb-8">
@@ -136,6 +109,7 @@ export default async function DashboardPage() {
                     <Link
                       key={program.subjectId}
                       href={lessonLink}
+                      prefetch={false}
                       className="group p-5 rounded-2xl border border-border/60 bg-surface hover:border-primary/40 transition-colors cursor-pointer flex flex-col"
                     >
                       <div className="flex justify-between items-start mb-6">
@@ -199,6 +173,7 @@ export default async function DashboardPage() {
                   <Link
                     key={program.subjectId}
                     href={`/subjects/${program.subjectId}`}
+                    prefetch={false}
                     className="flex items-center justify-between p-4 rounded-xl border border-border/40 hover:bg-surface-muted transition-colors cursor-pointer group bg-surface"
                   >
                     <div className="flex-1">
@@ -251,6 +226,7 @@ export default async function DashboardPage() {
               {enrolledPrograms.length > 0 && enrolledPrograms[0].nextLesson ? (
                 <Link
                   href={`/subjects/${enrolledPrograms[0].subjectId}/lessons/${enrolledPrograms[0].nextLesson.id}`}
+                  prefetch={false}
                   className="block text-center w-full rounded-lg bg-white/20 hover:bg-white/30 text-white font-medium text-sm py-2 px-3 transition-colors backdrop-blur-sm"
                 >
                   Resume Next Lesson

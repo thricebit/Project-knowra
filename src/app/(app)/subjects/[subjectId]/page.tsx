@@ -1,23 +1,9 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
-import { createClient } from "@/lib/supabase/server";
-import { Prisma, LessonStatus } from "@prisma/client";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
+import { getActiveSubjectDetail, type CachedCatalogSubject } from "@/lib/curriculum-cache";
+import { LessonStatus } from "@prisma/client";
 import { SubjectDetailClient } from "./SubjectDetailClient";
-
-type SubjectOverviewPayload = Prisma.SubjectGetPayload<{
-  include: {
-    chapters: {
-      where: { isArchived: false };
-      orderBy: { order: "asc" };
-      include: {
-        lessons: {
-          where: { isArchived: false };
-          orderBy: { order: "asc" };
-        };
-      };
-    };
-  };
-}>;
 
 export default async function SubjectOverviewPage({
   params,
@@ -26,52 +12,36 @@ export default async function SubjectOverviewPage({
 }) {
   const { subjectId } = await params;
 
-  let subject: SubjectOverviewPayload | null = null;
+  let subject: CachedCatalogSubject | null = null;
   let isEnrolled = false;
   let completedLessonIds: string[] = [];
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    const profile = await getAuthenticatedProfile();
 
     const [subjectRecord, enrollment, progressList] = await Promise.all([
-      prisma.subject.findUnique({
-        where: { id: subjectId },
-        include: {
-          chapters: {
-            where: { isArchived: false },
-            orderBy: { order: "asc" },
-            include: {
-              lessons: {
-                where: { isArchived: false },
-                orderBy: { order: "asc" },
-              },
-            },
-          },
-        },
-      }),
-      user
+      getActiveSubjectDetail(subjectId),
+      profile
         ? prisma.enrollment.findUnique({
             where: {
               profileId_subjectId: {
-                profileId: user.id,
+                profileId: profile.id,
                 subjectId,
               },
             },
+            select: { id: true },
           })
-        : null,
-      user
+        : Promise.resolve(null),
+      profile
         ? prisma.lessonProgress.findMany({
             where: {
-              profileId: user.id,
+              profileId: profile.id,
               status: LessonStatus.COMPLETED,
               lesson: { chapter: { subjectId } },
             },
             select: { lessonId: true },
           })
-        : [],
+        : Promise.resolve([]),
     ]);
 
     subject = subjectRecord;
@@ -81,7 +51,7 @@ export default async function SubjectOverviewPage({
     console.error("SubjectOverviewPage: Error loading subject details:", error);
   }
 
-  if (!subject || subject.isArchived) {
+  if (!subject) {
     notFound();
   }
 

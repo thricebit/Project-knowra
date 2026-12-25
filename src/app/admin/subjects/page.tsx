@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { createClient } from "@/lib/supabase/server";
+import { getAuthenticatedProfile } from "@/lib/auth-profile";
 import { prisma } from "@/lib/db";
 import { Role, Prisma } from "@prisma/client";
 import { AdminSubjectsClient, type AdminSubjectRow } from "./AdminSubjectsClient";
@@ -14,23 +14,14 @@ type AdminSubjectWithChapters = Prisma.SubjectGetPayload<{
 }>;
 
 export default async function AdminSubjectsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user: currentUser },
-    error: authError,
-  } = await supabase.auth.getUser();
+  const currentProfile = await getAuthenticatedProfile();
 
-  if (authError || !currentUser) {
+  if (!currentProfile) {
     redirect("/login");
   }
 
   // Authoritative server-side administrator authorization verification
-  const currentProfile = await prisma.profile.findUnique({
-    where: { id: currentUser.id },
-    select: { role: true },
-  });
-
-  if (!currentProfile || currentProfile.role !== Role.ADMIN) {
+  if (currentProfile.role !== Role.ADMIN) {
     redirect("/dashboard");
   }
 
