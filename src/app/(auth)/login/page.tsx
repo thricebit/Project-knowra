@@ -19,15 +19,25 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 
+const CALLBACK_ERROR_MESSAGES: Record<string, string> = {
+  auth_callback_failed:
+    "The authentication link is invalid or has expired. Please try again or request a new link.",
+  auth_verification_failed:
+    "Unable to verify your account authorization. Please try again or contact support.",
+};
+
 function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const callbackErrorCode = searchParams.get("error");
+  const callbackErrorMessage =
+    callbackErrorCode ? CALLBACK_ERROR_MESSAGES[callbackErrorCode] ?? "" : "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(callbackErrorMessage);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

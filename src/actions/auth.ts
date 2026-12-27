@@ -104,6 +104,15 @@ export async function signUpAction(input: SignUpInput): Promise<AuthActionResult
       return { success: false, error: "Passwords do not match." };
     }
 
+    const siteUrl = getApplicationSiteUrl();
+
+    if (!siteUrl) {
+      return {
+        success: false,
+        error: "Server configuration error: valid NEXT_PUBLIC_SITE_URL is required for email confirmation.",
+      };
+    }
+
     const supabase = await createClient();
 
     // Map metadata strictly to what public.handle_new_user() reads:
@@ -123,6 +132,7 @@ export async function signUpAction(input: SignUpInput): Promise<AuthActionResult
       password,
       options: {
         data: metadata,
+        emailRedirectTo: `${siteUrl}/auth/callback?next=/dashboard`,
       },
     });
 
